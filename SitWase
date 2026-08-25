@@ -1,0 +1,1951 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SitWise - Prototipo 3D Interactivo de Silla Ergonómica con Sensor IA</title>
+  <!-- Google Fonts & Lucide Icons -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <!-- Three.js and Libraries -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/tween.js/18.6.4/tween.umd.js"></script>
+
+  <style>
+    :root {
+      --bg-primary: #0f1117;
+      --bg-secondary: #171b26;
+      --bg-glass: rgba(23, 27, 38, 0.88);
+      --bg-card: rgba(30, 36, 51, 0.94);
+      --text-main: #f1f5f9;
+      --text-muted: #94a3b8;
+      --text-dim: #64748b;
+      --accent-teal: #00d2aa;
+      --accent-cyan: #06b6d4;
+      --accent-blue: #3b82f6;
+      --accent-coral: #f43f5e;
+      --accent-amber: #f59e0b;
+      --border-subtle: rgba(255, 255, 255, 0.08);
+      --border-glow: rgba(0, 210, 170, 0.4);
+      --radius-sm: 8px;
+      --radius-md: 14px;
+      --radius-lg: 20px;
+      --shadow-lg: 0 20px 40px -15px rgba(0, 0, 0, 0.7);
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    body {
+      font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+      background-color: var(--bg-primary);
+      color: var(--text-main);
+      overflow: hidden;
+      width: 100vw;
+      height: 100vh;
+    }
+
+    #canvas-container {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 1;
+    }
+
+    /* UI Layer */
+    .ui-overlay {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 10;
+      pointer-events: none;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: 24px;
+    }
+
+    .interactive {
+      pointer-events: auto;
+    }
+
+    /* Header */
+    .header-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      background: var(--bg-glass);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      padding: 14px 24px;
+      border-radius: var(--radius-lg);
+      border: 1px solid var(--border-subtle);
+      box-shadow: var(--shadow-lg);
+      max-width: 100%;
+    }
+
+    .brand-group {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+    }
+
+    .brand-badge {
+      background: linear-gradient(135deg, #00d2aa, #06b6d4);
+      color: #05141b;
+      font-weight: 800;
+      font-size: 14px;
+      letter-spacing: 0.5px;
+      padding: 6px 12px;
+      border-radius: 8px;
+      box-shadow: 0 0 20px rgba(0, 210, 170, 0.4);
+    }
+
+    .header-title h1 {
+      font-size: 17px;
+      font-weight: 700;
+      color: #ffffff;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .header-title p {
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+
+    .header-tags {
+      display: flex;
+      gap: 8px;
+    }
+
+    .tag {
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid var(--border-subtle);
+      padding: 6px 12px;
+      border-radius: 20px;
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--text-muted);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .tag.active-sensor {
+      border-color: var(--accent-teal);
+      color: var(--accent-teal);
+      background: rgba(0, 210, 170, 0.08);
+    }
+
+    .pulse-dot {
+      width: 8px;
+      height: 8px;
+      background: var(--accent-teal);
+      border-radius: 50%;
+      animation: pulse 1.6s infinite;
+    }
+
+    @keyframes pulse {
+      0% { box-shadow: 0 0 0 0 rgba(0, 210, 170, 0.7); }
+      70% { box-shadow: 0 0 0 8px rgba(0, 210, 170, 0); }
+      100% { box-shadow: 0 0 0 0 rgba(0, 210, 170, 0); }
+    }
+
+    /* Main Workspace Layout */
+    .main-workspace {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      flex: 1;
+      margin: 16px 0;
+      gap: 20px;
+    }
+
+    /* Left Sidebar: Components & Pitch Deck Mode */
+    .sidebar-left {
+      width: 320px;
+      background: var(--bg-glass);
+      backdrop-filter: blur(16px);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-lg);
+      padding: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      box-shadow: var(--shadow-lg);
+      max-height: calc(100vh - 180px);
+      overflow-y: auto;
+    }
+
+    .section-label {
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 1px;
+      text-transform: uppercase;
+      color: var(--text-dim);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .component-cards {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .comp-btn {
+      background: var(--bg-secondary);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-md);
+      padding: 11px 13px;
+      text-align: left;
+      cursor: pointer;
+      transition: all 0.25s ease;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      color: var(--text-main);
+    }
+
+    .comp-btn:hover {
+      background: rgba(255, 255, 255, 0.06);
+      border-color: rgba(255, 255, 255, 0.2);
+      transform: translateY(-1px);
+    }
+
+    .comp-btn.active {
+      background: rgba(0, 210, 170, 0.12);
+      border-color: var(--accent-teal);
+      box-shadow: 0 0 15px rgba(0, 210, 170, 0.2);
+    }
+
+    .comp-btn .icon-box {
+      width: 34px;
+      height: 34px;
+      border-radius: 9px;
+      background: rgba(255, 255, 255, 0.05);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      color: var(--text-muted);
+    }
+
+    .comp-btn.active .icon-box {
+      background: var(--accent-teal);
+      color: #05141b;
+    }
+
+    .comp-btn.sensor-btn.active .icon-box {
+      background: var(--accent-cyan);
+      color: #05141b;
+    }
+
+    .comp-btn .info h4 {
+      font-size: 13px;
+      font-weight: 600;
+    }
+
+    .comp-btn .info p {
+      font-size: 11px;
+      color: var(--text-muted);
+      margin-top: 2px;
+    }
+
+    /* Right Sidebar: Telemetry & Live Sensor Metrics */
+    .sidebar-right {
+      width: 320px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .telemetry-card {
+      background: var(--bg-glass);
+      backdrop-filter: blur(16px);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-lg);
+      padding: 18px;
+      box-shadow: var(--shadow-lg);
+    }
+
+    .metric-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      margin-top: 12px;
+    }
+
+    .metric-box {
+      background: rgba(0, 0, 0, 0.25);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-sm);
+      padding: 10px;
+    }
+
+    .metric-box span {
+      font-size: 10px;
+      color: var(--text-dim);
+      text-transform: uppercase;
+      font-weight: 600;
+    }
+
+    .metric-box .val {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 17px;
+      font-weight: 700;
+      color: var(--accent-teal);
+      margin-top: 4px;
+    }
+
+    .posture-bar {
+      margin-top: 14px;
+    }
+
+    .posture-bar-labels {
+      display: flex;
+      justify-content: space-between;
+      font-size: 11px;
+      color: var(--text-muted);
+      margin-bottom: 6px;
+    }
+
+    .progress-track {
+      height: 8px;
+      background: rgba(255, 255, 255, 0.08);
+      border-radius: 4px;
+      overflow: hidden;
+      position: relative;
+    }
+
+    .progress-fill {
+      height: 100%;
+      width: 88%;
+      background: linear-gradient(90deg, #3b82f6, #00d2aa);
+      border-radius: 4px;
+      transition: width 0.5s ease, background 0.5s ease;
+    }
+
+    /* Detail Modal / Slide-in Card */
+    .detail-overlay-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border-glow);
+      border-radius: var(--radius-md);
+      padding: 14px;
+      margin-top: 4px;
+      animation: fadeIn 0.3s ease;
+    }
+
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(6px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    .detail-overlay-card h3 {
+      font-size: 13px;
+      color: var(--accent-teal);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .detail-overlay-card p {
+      font-size: 11.5px;
+      line-height: 1.45;
+      color: #cbd5e1;
+      margin-top: 6px;
+    }
+
+    .detail-overlay-card .highlight-tag {
+      display: inline-block;
+      margin-top: 8px;
+      font-size: 10px;
+      font-weight: 600;
+      padding: 3px 8px;
+      border-radius: 4px;
+      background: rgba(0, 210, 170, 0.15);
+      color: var(--accent-teal);
+    }
+
+    /* Bottom Control Bar */
+    .bottom-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 16px;
+    }
+
+    .anim-controls-group {
+      background: var(--bg-glass);
+      backdrop-filter: blur(16px);
+      padding: 8px 14px;
+      border-radius: var(--radius-lg);
+      border: 1px solid var(--border-subtle);
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      box-shadow: var(--shadow-lg);
+    }
+
+    .action-btn {
+      background: var(--bg-secondary);
+      color: var(--text-main);
+      border: 1px solid var(--border-subtle);
+      padding: 9px 15px;
+      border-radius: var(--radius-md);
+      font-size: 12.5px;
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      cursor: pointer;
+      transition: all 0.2s ease;
+    }
+
+    .action-btn:hover {
+      background: rgba(255, 255, 255, 0.1);
+      border-color: rgba(255, 255, 255, 0.25);
+    }
+
+    .action-btn.primary {
+      background: linear-gradient(135deg, #00d2aa, #059669);
+      color: #022c22;
+      border: none;
+      font-weight: 700;
+      box-shadow: 0 0 20px rgba(0, 210, 170, 0.35);
+    }
+
+    .action-btn.primary:hover {
+      box-shadow: 0 0 25px rgba(0, 210, 170, 0.55);
+      transform: translateY(-1px);
+    }
+
+    .action-btn.active {
+      background: var(--accent-teal);
+      color: #05141b;
+    }
+
+    .action-btn.warning-active {
+      background: var(--accent-coral);
+      color: #fff;
+      border-color: var(--accent-coral);
+    }
+
+    /* Camera Presets Bar */
+    .camera-presets {
+      background: var(--bg-glass);
+      backdrop-filter: blur(16px);
+      padding: 8px 12px;
+      border-radius: var(--radius-lg);
+      border: 1px solid var(--border-subtle);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .cam-btn {
+      background: transparent;
+      border: none;
+      color: var(--text-muted);
+      padding: 8px 12px;
+      border-radius: var(--radius-sm);
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+
+    .cam-btn:hover {
+      color: var(--text-main);
+      background: rgba(255, 255, 255, 0.05);
+    }
+
+    .cam-btn.active {
+      color: var(--accent-teal);
+      background: rgba(0, 210, 170, 0.1);
+    }
+
+    /* 3D Floating Pin Callouts (HTML in 3D Space) */
+    .pin-3d {
+      position: absolute;
+      transform: translate(-50%, -50%);
+      pointer-events: auto;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      transition: opacity 0.3s ease, transform 0.2s ease;
+      z-index: 5;
+    }
+
+    .pin-3d:hover {
+      transform: translate(-50%, -50%) scale(1.1);
+    }
+
+    .pin-circle {
+      width: 24px;
+      height: 24px;
+      border-radius: 50%;
+      background: #00d2aa;
+      border: 3px solid #ffffff;
+      box-shadow: 0 0 15px #00d2aa;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: #05141b;
+      font-size: 10px;
+      font-weight: 800;
+    }
+
+    .pin-circle.sensor-circle {
+      background: #06b6d4;
+      box-shadow: 0 0 15px #06b6d4;
+    }
+
+    .pin-tag {
+      background: rgba(15, 17, 23, 0.9);
+      backdrop-filter: blur(10px);
+      border: 1px solid rgba(255, 255, 255, 0.15);
+      padding: 4px 10px;
+      border-radius: 6px;
+      font-size: 11px;
+      font-weight: 700;
+      color: #fff;
+      white-space: nowrap;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.5);
+    }
+
+    /* Notification Toast (Biofílico Sound & Rest reminder) */
+    .bio-toast {
+      position: absolute;
+      top: 90px;
+      left: 50%;
+      transform: translateX(-50%) translateY(-20px);
+      background: rgba(16, 24, 39, 0.95);
+      border: 1px solid var(--accent-teal);
+      box-shadow: 0 10px 30px rgba(0, 210, 170, 0.3);
+      padding: 12px 20px;
+      border-radius: var(--radius-md);
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      color: #f8fafc;
+      font-size: 13px;
+      opacity: 0;
+      pointer-events: none;
+      transition: all 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+      z-index: 50;
+    }
+
+    .bio-toast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+
+    .sound-wave {
+      display: flex;
+      align-items: center;
+      gap: 2px;
+      height: 16px;
+    }
+
+    .sound-bar {
+      width: 3px;
+      height: 100%;
+      background: var(--accent-teal);
+      border-radius: 2px;
+      animation: soundAnim 1s ease infinite alternate;
+    }
+    .sound-bar:nth-child(2) { animation-delay: 0.2s; height: 60%; }
+    .sound-bar:nth-child(3) { animation-delay: 0.4s; height: 80%; }
+    .sound-bar:nth-child(4) { animation-delay: 0.1s; height: 40%; }
+
+    @keyframes soundAnim {
+      0% { transform: scaleY(0.3); }
+      100% { transform: scaleY(1); }
+    }
+
+    /* Legend Overlay */
+    .legend-box {
+      background: rgba(15, 17, 23, 0.7);
+      backdrop-filter: blur(8px);
+      padding: 8px 12px;
+      border-radius: 8px;
+      border: 1px solid var(--border-subtle);
+      font-size: 11px;
+      color: var(--text-muted);
+      display: flex;
+      gap: 14px;
+      align-items: center;
+    }
+
+    .legend-item {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .legend-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 2px;
+    }
+
+    /* Mobile / Responsive Adjustments */
+    @media (max-width: 900px) {
+      .sidebar-left, .sidebar-right {
+        display: none;
+      }
+      .header-bar {
+        padding: 10px 14px;
+      }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Three.js Canvas Container -->
+  <div id="canvas-container"></div>
+
+  <!-- 3D Overlay Pins -->
+  <div id="pin-lumbar" class="pin-3d" style="display: none;" onclick="selectComponent('lumbar')">
+    <div class="pin-circle">1</div>
+    <div class="pin-tag">Cojín Lumbar SitWise (Memory Foam)</div>
+  </div>
+  <div id="pin-sensor" class="pin-3d" style="display: none;" onclick="selectComponent('sensor')">
+    <div class="pin-circle sensor-circle">2</div>
+    <div class="pin-tag">Módulo Sensor IA & Telemetría</div>
+  </div>
+  <div id="pin-mesh" class="pin-3d" style="display: none;" onclick="selectComponent('mesh')">
+    <div class="pin-circle">3</div>
+    <div class="pin-tag">Respaldo de Malla Transpirable</div>
+  </div>
+
+  <!-- Toast Notification Biofílico -->
+  <div id="bio-toast" class="bio-toast">
+    <div class="sound-wave">
+      <div class="sound-bar"></div>
+      <div class="sound-bar"></div>
+      <div class="sound-bar"></div>
+      <div class="sound-bar"></div>
+    </div>
+    <div>
+      <strong style="color: var(--accent-teal); display: block;">Recordatorio Sonoro Biofílico (Brisa & Agua)</strong>
+      <span id="toast-text">Pausa activa recomendada: 5 minutos de estiramiento lumbar.</span>
+    </div>
+  </div>
+
+  <!-- Interactive UI Overlay -->
+  <div class="ui-overlay">
+    
+    <!-- Top Header -->
+    <header class="header-bar interactive">
+      <div class="brand-group">
+        <div class="brand-badge">SitWise 3D</div>
+        <div class="header-title">
+          <h1>Prototipo Interactivo: Silla con Soporte Lumbar & Sensor IA</h1>
+          <p>Proyecto de Startup & Resignificación Laboral — Evidencia Continua 1 (ADEX)</p>
+        </div>
+      </div>
+      <div class="header-tags">
+        <div class="tag active-sensor">
+          <div class="pulse-dot"></div>
+          <span>Sensor IA Activo (BLE 5.3)</span>
+        </div>
+        <div class="tag">
+          <i data-lucide="shield-check" style="width: 14px; height: 14px;"></i>
+          <span>Ergonomía DIN 4551</span>
+        </div>
+      </div>
+    </header>
+
+    <!-- Main Workspace Area -->
+    <div class="main-workspace">
+      
+      <!-- Left Panel: Components & Highlights -->
+      <aside class="sidebar-left interactive">
+        <div class="section-label">
+          <i data-lucide="layers" style="width: 13px; height: 13px;"></i>
+          Componentes del Prototipo
+        </div>
+
+        <div class="component-cards">
+          <!-- Button 1: Cojín Lumbar -->
+          <button class="comp-btn" id="btn-comp-lumbar" onclick="selectComponent('lumbar')">
+            <div class="icon-box" style="background: rgba(0, 210, 170, 0.15); color: #00d2aa;">
+              <i data-lucide="heart-pulse" style="width: 18px; height: 18px;"></i>
+            </div>
+            <div class="info">
+              <h4>Cojín Lumbar Inteligente</h4>
+              <p>Espuma viscoelástica con matriz de presión y contorno L1-L5</p>
+            </div>
+          </button>
+
+          <!-- Button 2: Sensor Module -->
+          <button class="comp-btn sensor-btn" id="btn-comp-sensor" onclick="selectComponent('sensor')">
+            <div class="icon-box" style="background: rgba(6, 182, 212, 0.15); color: #06b6d4;">
+              <i data-lucide="cpu" style="width: 18px; height: 18px;"></i>
+            </div>
+            <div class="info">
+              <h4>Módulo Sensor Central</h4>
+              <p>Carcasa posterior con IMU 9-ejes, BLE y microcontrolador IA</p>
+            </div>
+          </button>
+
+          <!-- Button 3: Respaldo de Malla -->
+          <button class="comp-btn" id="btn-comp-mesh" onclick="selectComponent('mesh')">
+            <div class="icon-box">
+              <i data-lucide="grid" style="width: 18px; height: 18px;"></i>
+            </div>
+            <div class="info">
+              <h4>Respaldo de Malla Elástica</h4>
+              <p>Estructura perimetral ergonómica con ventilación continua</p>
+            </div>
+          </button>
+
+          <!-- Button 4: Base y Pistón -->
+          <button class="comp-btn" id="btn-comp-base" onclick="selectComponent('base')">
+            <div class="icon-box">
+              <i data-lucide="disc" style="width: 18px; height: 18px;"></i>
+            </div>
+            <div class="info">
+              <h4>Base 5 Aspas & Pistón Gas</h4>
+              <p>Mecanismo basculante y ruedas dobles de poliuretano</p>
+            </div>
+          </button>
+        </div>
+
+        <!-- Dynamic Information Card -->
+        <div id="detail-card" class="detail-overlay-card" style="display: block;">
+          <h3 id="card-title">Cojín Lumbar Ergonómico</h3>
+          <p id="card-desc">Diseñado para adaptarse a la curva lordótica (L1-L5). Integra una malla de sensores piezorresistivos que detectan puntos de presión indebidos y alertan sobre el aplanamiento lumbar.</p>
+          <span class="highlight-tag" id="card-tag">★ Foco Principal de la Solución</span>
+        </div>
+
+        <!-- Mini Pitch Points for Interview -->
+        <div style="background: rgba(255,255,255,0.03); border: 1px dashed var(--border-subtle); padding: 12px; border-radius: var(--radius-md); font-size: 11px;">
+          <strong style="color: #cbd5e1; display: block; margin-bottom: 4px;">💡 Puntos Clave para la Entrevista:</strong>
+          <ul style="padding-left: 16px; color: var(--text-muted); line-height: 1.4;">
+            <li>Soporte lumbar dinámico y no invasivo.</li>
+            <li>Detección preventiva de fatiga postural.</li>
+            <li>Conexión con Dashboard corporativo B2B.</li>
+          </ul>
+        </div>
+      </aside>
+
+      <!-- Right Panel: Telemetry & Live Simulation Stats -->
+      <aside class="sidebar-right interactive">
+        <div class="telemetry-card">
+          <div class="section-label">
+            <i data-lucide="activity" style="width: 13px; height: 13px;"></i>
+            Telemetría Ergonómica en Vivo
+          </div>
+
+          <div class="metric-grid">
+            <div class="metric-box">
+              <span>Alineación Lumbar</span>
+              <div class="val" id="metric-alignment">94%</div>
+            </div>
+            <div class="metric-box">
+              <span>Presión Soporte</span>
+              <div class="val" id="metric-pressure" style="color: var(--accent-cyan);">2.8 kPa</div>
+            </div>
+            <div class="metric-box">
+              <span>Tiempo Sentado</span>
+              <div class="val" id="metric-time" style="color: var(--text-main);">42 min</div>
+            </div>
+            <div class="metric-box">
+              <span>Ángulo Reclinación</span>
+              <div class="val" id="metric-angle" style="color: var(--accent-amber);">104°</div>
+            </div>
+          </div>
+
+          <div class="posture-bar">
+            <div class="posture-bar-labels">
+              <span>Calidad Postural</span>
+              <strong id="posture-status-text" style="color: var(--accent-teal);">ÓPTIMA</strong>
+            </div>
+            <div class="progress-track">
+              <div class="progress-fill" id="posture-fill"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Legend -->
+        <div class="legend-box">
+          <div class="legend-item">
+            <div class="legend-dot" style="background: #00d2aa;"></div>
+            <span>Cojín Activo</span>
+          </div>
+          <div class="legend-item">
+            <div class="legend-dot" style="background: #06b6d4;"></div>
+            <span>Sensor IA</span>
+          </div>
+          <div class="legend-item">
+            <div class="legend-dot" style="background: #475569;"></div>
+            <span>Estructura Neutra</span>
+          </div>
+        </div>
+      </aside>
+
+    </div>
+
+    <!-- Bottom Controls & Camera Presets -->
+    <footer class="bottom-bar interactive">
+      
+      <!-- Primary Demonstration Controls -->
+      <div class="anim-controls-group">
+        <button class="action-btn primary" id="btn-toggle-person" onclick="togglePersonSitting()">
+          <i data-lucide="user-check" style="width: 16px; height: 16px;"></i>
+          <span id="txt-btn-person">Simular Persona Sentándose</span>
+        </button>
+
+        <button class="action-btn" id="btn-posture-mode" onclick="togglePostureState()">
+          <i data-lucide="refresh-cw" style="width: 15px; height: 15px;"></i>
+          <span id="txt-btn-posture">Comparar Postura (Buena vs Mala)</span>
+        </button>
+
+        <button class="action-btn" id="btn-bio-sound" onclick="triggerBiofilicAlert()">
+          <i data-lucide="volume-2" style="width: 15px; height: 15px;"></i>
+          <span>Sonido Biofílico</span>
+        </button>
+
+        <button class="action-btn" id="btn-xray" onclick="toggleXRayView()">
+          <i data-lucide="eye" style="width: 15px; height: 15px;"></i>
+          <span>Matriz de Sensores</span>
+        </button>
+      </div>
+
+      <!-- Quick Camera Angles -->
+      <div class="camera-presets">
+        <button class="cam-btn active" onclick="setCameraView('perspective')">Perspectiva</button>
+        <button class="cam-btn" onclick="setCameraView('lumbar')">Cojín Lumbar</button>
+        <button class="cam-btn" onclick="setCameraView('sensor')">Sensor Posterior</button>
+        <button class="cam-btn" onclick="setCameraView('side')">Lateral</button>
+        <button class="cam-btn" onclick="setCameraView('top')">Superior</button>
+        <button class="cam-btn" onclick="toggleAutoRotate()" id="btn-rotate">
+          <i data-lucide="rotate-3d" style="width: 14px; height: 14px;"></i>
+        </button>
+      </div>
+
+    </footer>
+
+  </div>
+
+  <!-- Audio Context Synthesizer for Biofilic Notification (Lluvia/Brisa suave) -->
+  <script>
+    let audioCtx = null;
+    function playNatureSound() {
+      try {
+        if (!audioCtx) {
+          audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        }
+        if (audioCtx.state === 'suspended') {
+          audioCtx.resume();
+        }
+        
+        // Gentle filtered pink noise & soft chime to simulate biofilic sound
+        const bufferSize = audioCtx.sampleRate * 1.5;
+        const buffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
+        const data = buffer.getChannelData(0);
+        let b0 = 0, b1 = 0, b2 = 0, b3 = 0, b4 = 0, b5 = 0, b6 = 0;
+        for (let i = 0; i < bufferSize; i++) {
+          const white = Math.random() * 2 - 1;
+          b0 = 0.99886 * b0 + white * 0.0555179;
+          b1 = 0.99332 * b1 + white * 0.0750759;
+          b2 = 0.96900 * b2 + white * 0.1538520;
+          b3 = 0.86650 * b3 + white * 0.3104856;
+          b4 = 0.55000 * b4 + white * 0.5329522;
+          b5 = -0.7616 * b5 - white * 0.0168980;
+          data[i] = (b0 + b1 + b2 + b3 + b4 + b5 + b6 + white * 0.5362) * 0.04;
+          b6 = white * 0.115926;
+        }
+
+        const noise = audioCtx.createBufferSource();
+        noise.buffer = buffer;
+        const filter = audioCtx.createBiquadFilter();
+        filter.type = 'lowpass';
+        filter.frequency.setValueAtTime(600, audioCtx.currentTime);
+        filter.frequency.exponentialRampToValueAtTime(300, audioCtx.currentTime + 1.5);
+
+        const gainNode = audioCtx.createGain();
+        gainNode.gain.setValueAtTime(0.01, audioCtx.currentTime);
+        gainNode.gain.linearRampToValueAtTime(0.2, audioCtx.currentTime + 0.3);
+        gainNode.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 1.5);
+
+        noise.connect(filter);
+        filter.connect(gainNode);
+        gainNode.connect(audioCtx.destination);
+        noise.start();
+
+        // Harmonious chime (water droplet tone: E5 / G#5)
+        const osc = audioCtx.createOscillator();
+        const oscGain = audioCtx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(659.25, audioCtx.currentTime + 0.1); // E5
+        osc.frequency.exponentialRampToValueAtTime(830.61, audioCtx.currentTime + 0.5); // G#5
+        oscGain.gain.setValueAtTime(0.001, audioCtx.currentTime + 0.1);
+        oscGain.gain.linearRampToValueAtTime(0.08, audioCtx.currentTime + 0.25);
+        oscGain.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + 1.4);
+
+        osc.connect(oscGain);
+        oscGain.connect(audioCtx.destination);
+        osc.start(audioCtx.currentTime + 0.1);
+        osc.stop(audioCtx.currentTime + 1.5);
+      } catch (e) {
+        console.log("Audio not allowed yet or not supported:", e);
+      }
+    }
+  </script>
+
+  <!-- Main Three.js Application Logic -->
+  <script>
+    // --- Global Variables ---
+    let scene, camera, renderer, controls;
+    let chairGroup, avatarGroup, sensorGridMesh, sensorPulseRing, sensorLight;
+    let lumbarCushionMesh, sensorBoxMesh, backMeshObj, seatMeshObj;
+    let isPersonSeated = false;
+    let isBadPosture = false;
+    let isXRayActive = false;
+    let autoRotate = false;
+    let selectedPartKey = 'lumbar';
+
+    // Avatar Joints for animation
+    let avatarRig = {
+      root: null,
+      pelvis: null,
+      spineLower: null,
+      spineUpper: null,
+      head: null,
+      leftThigh: null,
+      rightThigh: null,
+      leftCalf: null,
+      rightCalf: null,
+      leftArm: null,
+      rightArm: null,
+      spineBeads: []
+    };
+
+    // Component Information Database
+    const componentData = {
+      lumbar: {
+        title: "Cojín Lumbar Inteligente (SitWise)",
+        desc: "Fabricado con espuma viscoelástica de retorno lento y diseño anatómico. Se posiciona estratégicamente en la zona L1-L5 para preservar la curva natural de la columna lumbar y prevenir la compresión discal durante jornadas prolongadas.",
+        tag: "★ Componente Clave — Soporte Ergonómico",
+        camPos: { x: -1.2, y: 1.6, z: 1.8 },
+        camTarget: { x: 0, y: 1.35, z: 0 }
+      },
+      sensor: {
+        title: "Módulo Sensor Central con IA",
+        desc: "Unidad electrónica compacta fijada en el anclaje posterior del respaldo. Integra acelerómetro y giróscopo de 9 ejes, procesador ARM Cortex para inferencia de postura en el borde (Edge AI) y conectividad Bluetooth 5.3 de ultra bajo consumo.",
+        tag: "★ Componente Clave — Sensor & Telemetría",
+        camPos: { x: 0.8, y: 1.2, z: -2.0 },
+        camTarget: { x: 0, y: 0.95, z: -0.2 }
+      },
+      mesh: {
+        title: "Respaldo Perimetral de Malla",
+        desc: "Estructura de polímero técnico reforzado con malla elástica transpirable que distribuye la presión de la caja torácica y disipa el calor corporal, manteniendo el flujo de aire continuo.",
+        tag: "Estructura Transpirable",
+        camPos: { x: 0, y: 1.8, z: 2.2 },
+        camTarget: { x: 0, y: 1.4, z: 0 }
+      },
+      base: {
+        title: "Base de 5 Aspas & Pistón de Gas Clase 4",
+        desc: "Base en estrella de alta resistencia con cilindro neumático para ajuste milimétrico de altura y ruedas dobles con recubrimiento de poliuretano aptas para todo tipo de pisos de oficina.",
+        tag: "Estabilidad y Movilidad",
+        camPos: { x: -1.8, y: 0.8, z: 1.8 },
+        camTarget: { x: 0, y: 0.4, z: 0 }
+      }
+    };
+
+    // Initialize on Load
+    window.addEventListener('DOMContentLoaded', () => {
+      initThree();
+      buildErgonomicChair();
+      buildAvatar();
+      setup3DPins();
+      selectComponent('lumbar');
+      lucide.createIcons();
+      animate();
+    });
+
+    // Resize Handler
+    window.addEventListener('resize', onWindowResize);
+
+    function initThree() {
+      const container = document.getElementById('canvas-container');
+      const width = container.clientWidth;
+      const height = container.clientHeight;
+
+      // 1. Scene
+      scene = new THREE.Scene();
+      scene.background = new THREE.Color(0x0e1117);
+      scene.fog = new THREE.FogExp2(0x0e1117, 0.12);
+
+      // 2. Camera
+      camera = new THREE.PerspectiveCamera(42, width / height, 0.1, 50);
+      camera.position.set(-2.2, 1.8, 2.6);
+
+      // 3. Renderer
+      renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: "high-performance" });
+      renderer.setSize(width, height);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+      renderer.shadowMap.enabled = true;
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.toneMappingExposure = 1.15;
+      container.appendChild(renderer.domElement);
+
+      // 4. Controls
+      controls = new THREE.OrbitControls(camera, renderer.domElement);
+      controls.enableDamping = true;
+      controls.dampingFactor = 0.06;
+      controls.maxPolarAngle = Math.PI / 2 + 0.05; // Don't go deep below ground
+      controls.minDistance = 0.8;
+      controls.maxDistance = 6.0;
+      controls.target.set(0, 1.0, 0);
+
+      // 5. Lighting Setup (Studio Neutral with Accent Rim Lights)
+      setupLighting();
+
+      // 6. Studio Floor with soft contact shadow grid
+      setupFloor();
+    }
+
+    function setupLighting() {
+      // Soft Ambient Light
+      const ambientLight = new THREE.AmbientLight(0xffffff, 0.7);
+      scene.add(ambientLight);
+
+      // Key Light (Main soft white light)
+      const keyLight = new THREE.DirectionalLight(0xf8fafc, 1.2);
+      keyLight.position.set(3, 5, 4);
+      keyLight.castShadow = true;
+      keyLight.shadow.mapSize.width = 2048;
+      keyLight.shadow.mapSize.height = 2048;
+      keyLight.shadow.camera.near = 0.5;
+      keyLight.shadow.camera.far = 12;
+      keyLight.shadow.bias = -0.0005;
+      keyLight.shadow.radius = 3;
+      scene.add(keyLight);
+
+      // Fill Light (Cool slate light)
+      const fillLight = new THREE.DirectionalLight(0x94a3b8, 0.6);
+      fillLight.position.set(-4, 3, -2);
+      scene.add(fillLight);
+
+      // Accent Rim Light (Teal highlighting on chair contours)
+      const rimLight = new THREE.DirectionalLight(0x00d2aa, 0.8);
+      rimLight.position.set(0, 4, -4);
+      scene.add(rimLight);
+
+      // Dedicated Point Light for Sensor Box & Lumbar glow
+      sensorLight = new THREE.PointLight(0x06b6d4, 1.8, 1.8);
+      sensorLight.position.set(0, 0.95, -0.4);
+      scene.add(sensorLight);
+    }
+
+    function setupFloor() {
+      // Ground plane
+      const floorGeo = new THREE.PlaneGeometry(16, 16);
+      const floorMat = new THREE.MeshStandardMaterial({
+        color: 0x11141c,
+        roughness: 0.85,
+        metalness: 0.1
+      });
+      const floor = new THREE.Mesh(floorGeo, floorMat);
+      floor.rotation.x = -Math.PI / 2;
+      floor.position.y = 0;
+      floor.receiveShadow = true;
+      scene.add(floor);
+
+      // Subtle Grid / Concentric circles for high-tech presentation
+      const grid = new THREE.PolarGridHelper(3.5, 16, 8, 32, 0x00d2aa, 0x1e293b);
+      grid.position.y = 0.002;
+      scene.add(grid);
+    }
+
+    // ==========================================
+    // BUILD HIGH-DETAIL MEDIUM-FIDELITY CHAIR
+    // ==========================================
+    function buildErgonomicChair() {
+      chairGroup = new THREE.Group();
+      scene.add(chairGroup);
+
+      // Shared Materials
+      const matteBlackMat = new THREE.MeshStandardMaterial({
+        color: 0x1a1d24,
+        roughness: 0.55,
+        metalness: 0.25
+      });
+
+      const metalChromeMat = new THREE.MeshStandardMaterial({
+        color: 0x475569,
+        roughness: 0.2,
+        metalness: 0.85
+      });
+
+      const seatFabricMat = new THREE.MeshStandardMaterial({
+        color: 0x222630,
+        roughness: 0.85,
+        metalness: 0.05
+      });
+
+      // Lumbar Cushion Special Material (Accent color contrast as requested!)
+      const lumbarMat = new THREE.MeshStandardMaterial({
+        color: 0x1a2e2b, // Deep dark teal/charcoal base
+        emissive: 0x004d3d,
+        emissiveIntensity: 0.35,
+        roughness: 0.45,
+        metalness: 0.2
+      });
+
+      // Sensor Module Special Material (Matte casing with glowing trim)
+      const sensorModuleMat = new THREE.MeshStandardMaterial({
+        color: 0x131720,
+        roughness: 0.3,
+        metalness: 0.6
+      });
+
+      // --- 1. BASE: 5-STAR WHEELS ASSEMBLY ---
+      const baseGroup = new THREE.Group();
+      
+      // Central Star Hub
+      const hubGeo = new THREE.CylinderGeometry(0.08, 0.1, 0.08, 24);
+      const hub = new THREE.Mesh(hubGeo, matteBlackMat);
+      hub.position.y = 0.16;
+      hub.castShadow = true;
+      baseGroup.add(hub);
+
+      // 5 Spoke Legs & Casters
+      for (let i = 0; i < 5; i++) {
+        const angle = (i * Math.PI * 2) / 5;
+        const legLength = 0.34;
+        
+        // Leg Bar
+        const legGeo = new THREE.BoxGeometry(0.045, 0.035, legLength);
+        const leg = new THREE.Mesh(legGeo, matteBlackMat);
+        leg.castShadow = true;
+        
+        // Position and rotate radially
+        leg.position.set(Math.sin(angle) * (legLength / 2), 0.14, Math.cos(angle) * (legLength / 2));
+        leg.rotation.y = angle;
+        leg.rotation.x = 0.08; // slight downward slope
+        baseGroup.add(leg);
+
+        // Wheel Caster Stem & Double Wheels
+        const casterX = Math.sin(angle) * legLength;
+        const casterZ = Math.cos(angle) * legLength;
+
+        const casterStem = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.012, 0.012, 0.04, 12),
+          matteBlackMat
+        );
+        casterStem.position.set(casterX, 0.09, casterZ);
+        baseGroup.add(casterStem);
+
+        // Dual Wheel Roller
+        const wheelGeo = new THREE.CylinderGeometry(0.032, 0.032, 0.02, 16);
+        wheelGeo.rotateZ(Math.PI / 2);
+        
+        const wheel1 = new THREE.Mesh(wheelGeo, matteBlackMat);
+        wheel1.position.set(casterX + 0.015, 0.035, casterZ);
+        wheel1.castShadow = true;
+        baseGroup.add(wheel1);
+
+        const wheel2 = new THREE.Mesh(wheelGeo, matteBlackMat);
+        wheel2.position.set(casterX - 0.015, 0.035, casterZ);
+        wheel2.castShadow = true;
+        baseGroup.add(wheel2);
+      }
+      chairGroup.add(baseGroup);
+
+      // --- 2. GAS LIFT PISTON & TILT MECHANISM ---
+      // Outer Piston Sleeve
+      const pistonOuter = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.032, 0.038, 0.22, 20),
+        matteBlackMat
+      );
+      pistonOuter.position.y = 0.27;
+      pistonOuter.castShadow = true;
+      chairGroup.add(pistonOuter);
+
+      // Inner Chrome Telescoping Shaft
+      const pistonInner = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.022, 0.022, 0.22, 20),
+        metalChromeMat
+      );
+      pistonInner.position.y = 0.42;
+      chairGroup.add(pistonInner);
+
+      // Seat Mechanism Underplate & Lever
+      const underPlate = new THREE.Mesh(
+        new THREE.BoxGeometry(0.24, 0.05, 0.26),
+        matteBlackMat
+      );
+      underPlate.position.set(0, 0.52, -0.02);
+      underPlate.castShadow = true;
+      chairGroup.add(underPlate);
+
+      // Height Adjustment Lever
+      const leverStick = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.007, 0.007, 0.16, 12),
+        metalChromeMat
+      );
+      leverStick.rotation.z = Math.PI / 2.3;
+      leverStick.position.set(0.18, 0.51, 0.02);
+      chairGroup.add(leverStick);
+
+      const leverHandle = new THREE.Mesh(
+        new THREE.BoxGeometry(0.05, 0.02, 0.04),
+        matteBlackMat
+      );
+      leverHandle.position.set(0.25, 0.48, 0.02);
+      chairGroup.add(leverHandle);
+
+      // --- 3. SEAT CUSHION (Curved Waterfall Edge) ---
+      const seatShape = new THREE.Shape();
+      const sw = 0.25; // half width
+      const sl = 0.26; // half depth
+      seatShape.moveTo(-sw + 0.05, -sl);
+      seatShape.lineTo(sw - 0.05, -sl);
+      seatShape.quadraticCurveTo(sw, -sl, sw, -sl + 0.05);
+      seatShape.lineTo(sw, sl - 0.05);
+      seatShape.quadraticCurveTo(sw, sl, sw - 0.05, sl);
+      seatShape.lineTo(-sw + 0.05, sl);
+      seatShape.quadraticCurveTo(-sw, sl, -sw, sl - 0.05);
+      seatShape.lineTo(-sw, -sl + 0.05);
+      seatShape.quadraticCurveTo(-sw, -sl, -sw + 0.05, -sl);
+
+      const extrudeSettings = {
+        depth: 0.075,
+        bevelEnabled: true,
+        bevelSegments: 6,
+        steps: 2,
+        bevelSize: 0.025,
+        bevelThickness: 0.03
+      };
+
+      const seatGeo = new THREE.ExtrudeGeometry(seatShape, extrudeSettings);
+      seatGeo.rotateX(Math.PI / 2);
+      seatMeshObj = new THREE.Mesh(seatGeo, seatFabricMat);
+      seatMeshObj.position.set(0, 0.58, 0.03);
+      seatMeshObj.castShadow = true;
+      seatMeshObj.receiveShadow = true;
+      chairGroup.add(seatMeshObj);
+
+      // --- 4. T-SHAPED ARMRESTS ---
+      [-1, 1].forEach(side => {
+        const armGroup = new THREE.Group();
+        
+        // Vertical Stalk (L-shaped bracket from underplate)
+        const stalkGeo = new THREE.BoxGeometry(0.03, 0.22, 0.04);
+        const stalk = new THREE.Mesh(stalkGeo, matteBlackMat);
+        stalk.position.set(side * 0.27, 0.65, 0.02);
+        stalk.castShadow = true;
+        armGroup.add(stalk);
+
+        // Soft Arm Pad (Contoured)
+        const padGeo = new THREE.BoxGeometry(0.09, 0.03, 0.24);
+        const armPad = new THREE.Mesh(padGeo, matteBlackMat);
+        armPad.position.set(side * 0.27, 0.77, 0.02);
+        armPad.castShadow = true;
+        armGroup.add(armPad);
+
+        chairGroup.add(armGroup);
+      });
+
+      // --- 5. BACKREST FRAME & TRANSPIRABLE MESH ---
+      const backGroup = new THREE.Group();
+      
+      // Structural Back Spine Support
+      const backSpineGeo = new THREE.BoxGeometry(0.07, 0.52, 0.04);
+      const backSpine = new THREE.Mesh(backSpineGeo, matteBlackMat);
+      backSpine.position.set(0, 0.95, -0.24);
+      backSpine.rotation.x = -0.08;
+      backSpine.castShadow = true;
+      backGroup.add(backSpine);
+
+      // Outer Oval Frame (Perimeter Loop)
+      const frameShape = new THREE.Shape();
+      const fw = 0.24;
+      const fh = 0.42;
+      frameShape.moveTo(-fw + 0.06, 0);
+      frameShape.lineTo(fw - 0.06, 0);
+      frameShape.quadraticCurveTo(fw, 0, fw, 0.08);
+      frameShape.lineTo(fw * 0.88, fh * 1.8);
+      frameShape.quadraticCurveTo(fw * 0.8, fh * 2.0, 0, fh * 2.0);
+      frameShape.quadraticCurveTo(-fw * 0.8, fh * 2.0, -fw * 0.88, fh * 1.8);
+      frameShape.lineTo(-fw, 0.08);
+      frameShape.quadraticCurveTo(-fw, 0, -fw + 0.06, 0);
+
+      // Outer Frame Hollow Hole
+      const holePath = new THREE.Path();
+      const hw = fw - 0.035;
+      const hh = fh - 0.035;
+      holePath.moveTo(-hw + 0.05, 0.04);
+      holePath.lineTo(hw - 0.05, 0.04);
+      holePath.quadraticCurveTo(hw, 0.04, hw, 0.1);
+      holePath.lineTo(hw * 0.86, hh * 1.86);
+      holePath.quadraticCurveTo(hw * 0.78, hh * 2.02, 0, hh * 2.02);
+      holePath.quadraticCurveTo(-hw * 0.78, hh * 2.02, -hw * 0.86, hh * 1.86);
+      holePath.lineTo(-hw, 0.1);
+      holePath.quadraticCurveTo(-hw, 0.04, -hw + 0.05, 0.04);
+      frameShape.holes.push(holePath);
+
+      const frameExtrude = new THREE.ExtrudeGeometry(frameShape, {
+        depth: 0.03,
+        bevelEnabled: true,
+        bevelSegments: 4,
+        bevelSize: 0.012,
+        bevelThickness: 0.015
+      });
+      frameExtrude.center();
+
+      const backFrameMesh = new THREE.Mesh(frameExtrude, matteBlackMat);
+      backFrameMesh.position.set(0, 1.18, -0.2);
+      backFrameMesh.rotation.x = 0.12;
+      backFrameMesh.castShadow = true;
+      backGroup.add(backFrameMesh);
+
+      // Translucent Mesh Screen Inside Backrest
+      const meshScreenGeo = new THREE.PlaneGeometry(0.42, 0.74);
+      const meshMat = new THREE.MeshStandardMaterial({
+        color: 0x1e2430,
+        roughness: 0.9,
+        metalness: 0.1,
+        transparent: true,
+        opacity: 0.78,
+        side: THREE.DoubleSide
+      });
+      backMeshObj = new THREE.Mesh(meshScreenGeo, meshMat);
+      backMeshObj.position.set(0, 1.18, -0.19);
+      backMeshObj.rotation.x = 0.12;
+      backGroup.add(backMeshObj);
+
+      // --- 6. HIGHLIGHT COMPONENT #1: COJÍN LUMBAR ERGONÓMICO (SitWise) ---
+      const lumbarGroup = new THREE.Group();
+      
+      // Contoured Cushion Shape (Anatomical L1-L5 lordosis curve)
+      const lumbarShape = new THREE.Shape();
+      const lw = 0.18;
+      const lh = 0.14;
+      lumbarShape.moveTo(-lw + 0.04, -lh);
+      lumbarShape.lineTo(lw - 0.04, -lh);
+      lumbarShape.quadraticCurveTo(lw, -lh, lw, -lh + 0.04);
+      lumbarShape.lineTo(lw * 0.92, lh - 0.04);
+      lumbarShape.quadraticCurveTo(lw * 0.92, lh, lw * 0.92 - 0.04, lh);
+      lumbarShape.lineTo(-lw * 0.92 + 0.04, lh);
+      lumbarShape.quadraticCurveTo(-lw * 0.92, lh, -lw * 0.92, lh - 0.04);
+      lumbarShape.lineTo(-lw, -lh + 0.04);
+      lumbarShape.quadraticCurveTo(-lw, -lh, -lw + 0.04, -lh);
+
+      const lumbarExtrude = new THREE.ExtrudeGeometry(lumbarShape, {
+        depth: 0.055,
+        bevelEnabled: true,
+        bevelSegments: 6,
+        bevelSize: 0.025,
+        bevelThickness: 0.03
+      });
+      lumbarExtrude.center();
+
+      lumbarCushionMesh = new THREE.Mesh(lumbarExtrude, lumbarMat);
+      lumbarCushionMesh.position.set(0, 0.96, -0.13);
+      lumbarCushionMesh.rotation.x = 0.14;
+      lumbarCushionMesh.castShadow = true;
+      lumbarGroup.add(lumbarCushionMesh);
+
+      // "SitWise" Teal Side Brand Tag (Exact reference detail!)
+      const brandTagGeo = new THREE.BoxGeometry(0.015, 0.045, 0.018);
+      const brandTagMat = new THREE.MeshBasicMaterial({ color: 0x00d2aa });
+      const brandTag = new THREE.Mesh(brandTagGeo, brandTagMat);
+      brandTag.position.set(-0.19, 0.96, -0.13);
+      brandTag.rotation.x = 0.14;
+      lumbarGroup.add(brandTag);
+
+      // Glowing Neon Accent Rim on Lumbar Cushion
+      const lumbarEdgeGeo = new THREE.TorusGeometry(0.16, 0.005, 8, 32);
+      const lumbarEdgeMat = new THREE.MeshBasicMaterial({
+        color: 0x00d2aa,
+        transparent: true,
+        opacity: 0.65
+      });
+      const lumbarEdge = new THREE.Mesh(lumbarEdgeGeo, lumbarEdgeMat);
+      lumbarEdge.scale.set(1.1, 0.85, 1);
+      lumbarEdge.position.set(0, 0.96, -0.095);
+      lumbarEdge.rotation.x = 0.14;
+      lumbarGroup.add(lumbarEdge);
+
+      // Internal Sensor Pressure Matrix (Visible during X-Ray or sitting)
+      const positions = [];
+      const colors = [];
+      for (let r = 0; r < 4; r++) {
+        for (let c = 0; c < 6; c++) {
+          const px = (c - 2.5) * 0.05;
+          const py = (r - 1.5) * 0.05;
+          positions.push(px, py, 0.02);
+          colors.push(0.0, 0.82, 0.66); // Teal
+        }
+      }
+      const gridGeo = new THREE.BufferGeometry();
+      gridGeo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+      gridGeo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+      
+      const pMat = new THREE.PointsMaterial({
+        size: 0.018,
+        vertexColors: true,
+        transparent: true,
+        opacity: 0.8
+      });
+      sensorGridMesh = new THREE.Points(gridGeo, pMat);
+      sensorGridMesh.position.set(0, 0.96, -0.09);
+      sensorGridMesh.rotation.x = 0.14;
+      lumbarGroup.add(sensorGridMesh);
+
+      backGroup.add(lumbarGroup);
+
+      // --- 7. HIGHLIGHT COMPONENT #2: MÓDULO SENSOR CENTRAL IA (Reference Rear Box) ---
+      const sensorGroup = new THREE.Group();
+      
+      // Main Sensor Enclosure Unit (Mounted at lower spine joint)
+      const boxGeo = new THREE.BoxGeometry(0.16, 0.09, 0.08);
+      sensorBoxMesh = new THREE.Mesh(boxGeo, sensorModuleMat);
+      sensorBoxMesh.position.set(0, 0.82, -0.28);
+      sensorBoxMesh.castShadow = true;
+      sensorGroup.add(sensorBoxMesh);
+
+      // Blue Glowing LED Bar on bottom (From reference photo!)
+      const ledGeo = new THREE.BoxGeometry(0.08, 0.008, 0.008);
+      const ledMat = new THREE.MeshBasicMaterial({ color: 0x06b6d4 });
+      const ledBar = new THREE.Mesh(ledGeo, ledMat);
+      ledBar.position.set(0, 0.79, -0.322);
+      sensorGroup.add(ledBar);
+
+      // Power/Status Laser Etch Icon
+      const powerIconGeo = new THREE.RingGeometry(0.01, 0.016, 16);
+      const powerIconMat = new THREE.MeshBasicMaterial({
+        color: 0x06b6d4,
+        side: THREE.DoubleSide
+      });
+      const powerIcon = new THREE.Mesh(powerIconGeo, powerIconMat);
+      powerIcon.position.set(0, 0.835, -0.322);
+      sensorGroup.add(powerIcon);
+
+      // Wireless Pulse Ring (Animates when active)
+      const pulseGeo = new THREE.RingGeometry(0.05, 0.065, 32);
+      const pulseMat = new THREE.MeshBasicMaterial({
+        color: 0x06b6d4,
+        transparent: true,
+        opacity: 0.5,
+        side: THREE.DoubleSide
+      });
+      sensorPulseRing = new THREE.Mesh(pulseGeo, pulseMat);
+      sensorPulseRing.position.set(0, 0.82, -0.325);
+      sensorGroup.add(sensorPulseRing);
+
+      backGroup.add(sensorGroup);
+      chairGroup.add(backGroup);
+    }
+
+    // ==========================================
+    // BUILD STYLIZED 3D AVATAR MANNEQUIN
+    // ==========================================
+    function buildAvatar() {
+      avatarGroup = new THREE.Group();
+      scene.add(avatarGroup);
+
+      // High-tech translucent glassmorphic material
+      const avatarMat = new THREE.MeshStandardMaterial({
+        color: 0x38bdf8,
+        transparent: true,
+        opacity: 0.65,
+        roughness: 0.2,
+        metalness: 0.1
+      });
+
+      const spineMat = new THREE.MeshStandardMaterial({
+        color: 0x00d2aa,
+        emissive: 0x00d2aa,
+        emissiveIntensity: 0.6,
+        roughness: 0.3
+      });
+
+      avatarRig.root = avatarGroup;
+
+      // 1. Pelvis (Hips)
+      const pelvisGeo = new THREE.SphereGeometry(0.12, 16, 16);
+      pelvisGeo.scale(1.3, 0.9, 1.1);
+      avatarRig.pelvis = new THREE.Mesh(pelvisGeo, avatarMat);
+      avatarRig.pelvis.position.set(0, 1.25, 0.4); // Standing initial position
+      avatarGroup.add(avatarRig.pelvis);
+
+      // 2. Spine Chain (Vertebrae beads to visualize posture correction!)
+      avatarRig.spineLower = new THREE.Group();
+      avatarRig.pelvis.add(avatarRig.spineLower);
+
+      for (let i = 0; i < 7; i++) {
+        const beadGeo = new THREE.CylinderGeometry(0.016, 0.016, 0.025, 12);
+        beadGeo.rotateX(Math.PI / 2);
+        const bead = new THREE.Mesh(beadGeo, spineMat);
+        bead.position.set(0, 0.05 + i * 0.05, -0.04);
+        avatarRig.spineLower.add(bead);
+        avatarRig.spineBeads.push(bead);
+      }
+
+      // Torso / Chest
+      const chestGeo = new THREE.SphereGeometry(0.15, 16, 16);
+      chestGeo.scale(1.2, 1.4, 0.9);
+      avatarRig.spineUpper = new THREE.Mesh(chestGeo, avatarMat);
+      avatarRig.spineUpper.position.set(0, 0.38, 0);
+      avatarRig.spineLower.add(avatarRig.spineUpper);
+
+      // Head & Neck
+      const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.05, 0.08, 12), avatarMat);
+      neck.position.set(0, 0.22, 0);
+      avatarRig.spineUpper.add(neck);
+
+      const headGeo = new THREE.SphereGeometry(0.1, 20, 20);
+      headGeo.scale(0.9, 1.15, 1.05);
+      avatarRig.head = new THREE.Mesh(headGeo, avatarMat);
+      avatarRig.head.position.set(0, 0.34, 0.02);
+      avatarRig.spineUpper.add(avatarRig.head);
+
+      // 3. Legs (Thighs + Calves + Feet)
+      [-1, 1].forEach((side, idx) => {
+        // Thigh
+        const thighGroup = new THREE.Group();
+        thighGroup.position.set(side * 0.11, -0.05, 0.02);
+        
+        const thighMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.045, 0.34, 12), avatarMat);
+        thighMesh.position.y = -0.17;
+        thighGroup.add(thighMesh);
+        avatarRig.pelvis.add(thighGroup);
+
+        // Calf & Knee
+        const calfGroup = new THREE.Group();
+        calfGroup.position.set(0, -0.34, 0);
+
+        const calfMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.035, 0.34, 12), avatarMat);
+        calfMesh.position.y = -0.17;
+        calfGroup.add(calfMesh);
+
+        // Foot
+        const footMesh = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.04, 0.16), avatarMat);
+        footMesh.position.set(0, -0.35, 0.05);
+        calfGroup.add(footMesh);
+
+        thighGroup.add(calfGroup);
+
+        if (idx === 0) {
+          avatarRig.leftThigh = thighGroup;
+          avatarRig.leftCalf = calfGroup;
+        } else {
+          avatarRig.rightThigh = thighGroup;
+          avatarRig.rightCalf = calfGroup;
+        }
+      });
+
+      // 4. Arms
+      [-1, 1].forEach((side, idx) => {
+        const armGroup = new THREE.Group();
+        armGroup.position.set(side * 0.2, 0.15, 0);
+
+        const armMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.035, 0.28, 12), avatarMat);
+        armMesh.position.y = -0.14;
+        armGroup.add(armMesh);
+
+        const forearm = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.03, 0.26, 12), avatarMat);
+        forearm.position.set(0, -0.36, 0.08);
+        forearm.rotation.x = -Math.PI / 3;
+        armGroup.add(forearm);
+
+        avatarRig.spineUpper.add(armGroup);
+        if (idx === 0) avatarRig.leftArm = armGroup;
+        else avatarRig.rightArm = armGroup;
+      });
+
+      // Initial state: Hidden until button is clicked or shown standing
+      avatarGroup.visible = false;
+    }
+
+    // ==========================================
+    // INTERACTIVE SITTING & POSTURE ANIMATION
+    // ==========================================
+    function togglePersonSitting() {
+      if (!avatarGroup.visible) {
+        avatarGroup.visible = true;
+      }
+
+      isPersonSeated = !isPersonSeated;
+      const btn = document.getElementById('btn-toggle-person');
+      const txt = document.getElementById('txt-btn-person');
+
+      if (isPersonSeated) {
+        btn.classList.add('active');
+        txt.textContent = "Levantar Persona (Parada)";
+        animateSitDown();
+      } else {
+        btn.classList.remove('active');
+        txt.textContent = "Simular Persona Sentándose";
+        animateStandUp();
+      }
+    }
+
+    function animateSitDown() {
+      // 1. Pelvis lowers and moves into the seat
+      new TWEEN.Tween(avatarRig.pelvis.position)
+        .to({ x: 0, y: 0.68, z: 0.04 }, 1200)
+        .easing(TWEEN.Easing.Cubic.Out)
+        .start();
+
+      // 2. Thighs bend horizontally
+      new TWEEN.Tween(avatarRig.leftThigh.rotation)
+        .to({ x: -Math.PI / 2.05, y: -0.05, z: 0.05 }, 1200)
+        .easing(TWEEN.Easing.Cubic.Out)
+        .start();
+      new TWEEN.Tween(avatarRig.rightThigh.rotation)
+        .to({ x: -Math.PI / 2.05, y: 0.05, z: -0.05 }, 1200)
+        .easing(TWEEN.Easing.Cubic.Out)
+        .start();
+
+      // 3. Calves bend vertically to the floor
+      new TWEEN.Tween(avatarRig.leftCalf.rotation)
+        .to({ x: Math.PI / 2.05, y: 0, z: 0 }, 1200)
+        .easing(TWEEN.Easing.Cubic.Out)
+        .start();
+      new TWEEN.Tween(avatarRig.rightCalf.rotation)
+        .to({ x: Math.PI / 2.05, y: 0, z: 0 }, 1200)
+        .easing(TWEEN.Easing.Cubic.Out)
+        .start();
+
+      // 4. Arms rest on armrests
+      new TWEEN.Tween(avatarRig.leftArm.rotation)
+        .to({ x: 0.35, y: 0, z: 0.1 }, 1200)
+        .start();
+      new TWEEN.Tween(avatarRig.rightArm.rotation)
+        .to({ x: 0.35, y: 0, z: -0.1 }, 1200)
+        .start();
+
+      // 5. Spine engages firmly with the lumbar cushion
+      new TWEEN.Tween(avatarRig.spineLower.rotation)
+        .to({ x: -0.12, y: 0, z: 0 }, 1200)
+        .easing(TWEEN.Easing.Cubic.Out)
+        .onComplete(() => {
+          triggerSensorDetection();
+        })
+        .start();
+    }
+
+    function animateStandUp() {
+      new TWEEN.Tween(avatarRig.pelvis.position)
+        .to({ x: 0, y: 1.25, z: 0.4 }, 1000)
+        .easing(TWEEN.Easing.Cubic.Out)
+        .start();
+
+      new TWEEN.Tween(avatarRig.leftThigh.rotation).to({ x: 0, y: 0, z: 0 }, 1000).start();
+      new TWEEN.Tween(avatarRig.rightThigh.rotation).to({ x: 0, y: 0, z: 0 }, 1000).start();
+      new TWEEN.Tween(avatarRig.leftCalf.rotation).to({ x: 0, y: 0, z: 0 }, 1000).start();
+      new TWEEN.Tween(avatarRig.rightCalf.rotation).to({ x: 0, y: 0, z: 0 }, 1000).start();
+      new TWEEN.Tween(avatarRig.spineLower.rotation).to({ x: 0, y: 0, z: 0 }, 1000).start();
+
+      // Reset Telemetry
+      updateTelemetry(false, false);
+    }
+
+    function togglePostureState() {
+      if (!isPersonSeated) {
+        togglePersonSitting();
+      }
+
+      isBadPosture = !isBadPosture;
+      const btn = document.getElementById('btn-posture-mode');
+      
+      if (isBadPosture) {
+        btn.classList.add('warning-active');
+        // Slouch forward (Poor posture / Encorvamiento)
+        new TWEEN.Tween(avatarRig.spineLower.rotation)
+          .to({ x: 0.28, y: 0, z: 0 }, 800)
+          .easing(TWEEN.Easing.Cubic.Out)
+          .start();
+        new TWEEN.Tween(avatarRig.head.rotation)
+          .to({ x: 0.35, y: 0, z: 0 }, 800)
+          .start();
+        
+        // Turn spine vertebrae to warning red
+        avatarRig.spineBeads.forEach(bead => {
+          bead.material.color.setHex(0xf43f5e);
+          bead.material.emissive.setHex(0xf43f5e);
+        });
+
+        updateTelemetry(true, true);
+      } else {
+        btn.classList.remove('warning-active');
+        // Good ergonomic posture aligned with SitWise lumbar
+        new TWEEN.Tween(avatarRig.spineLower.rotation)
+          .to({ x: -0.12, y: 0, z: 0 }, 800)
+          .easing(TWEEN.Easing.Cubic.Out)
+          .start();
+        new TWEEN.Tween(avatarRig.head.rotation)
+          .to({ x: 0, y: 0, z: 0 }, 800)
+          .start();
+
+        avatarRig.spineBeads.forEach(bead => {
+          bead.material.color.setHex(0x00d2aa);
+          bead.material.emissive.setHex(0x00d2aa);
+        });
+
+        updateTelemetry(true, false);
+      }
+    }
+
+    function triggerSensorDetection() {
+      // Flash sensor LED and pulse ring
+      sensorLight.intensity = 3.5;
+      new TWEEN.Tween(sensorLight)
+        .to({ intensity: 1.8 }, 600)
+        .start();
+
+      // Pulse ring animation
+      sensorPulseRing.scale.set(1, 1, 1);
+      sensorPulseRing.material.opacity = 0.9;
+      new TWEEN.Tween(sensorPulseRing.scale)
+        .to({ x: 2.2, y: 2.2, z: 2.2 }, 800)
+        .start();
+      new TWEEN.Tween(sensorPulseRing.material)
+        .to({ opacity: 0 }, 800)
+        .start();
+
+      updateTelemetry(true, false);
+    }
+
+    function updateTelemetry(seated, bad) {
+      const alignElem = document.getElementById('metric-alignment');
+      const pressElem = document.getElementById('metric-pressure');
+      const angleElem = document.getElementById('metric-angle');
+      const statusElem = document.getElementById('posture-status-text');
+      const fillElem = document.getElementById('posture-fill');
+
+      if (!seated) {
+        alignElem.textContent = "--";
+        pressElem.textContent = "0.0 kPa";
+        angleElem.textContent = "--";
+        statusElem.textContent = "EN ESPERA";
+        statusElem.style.color = "var(--text-muted)";
+        fillElem.style.width = "0%";
+        return;
+      }
+
+      if (bad) {
+        alignElem.textContent = "58%";
+        alignElem.style.color = "var(--accent-coral)";
+        pressElem.textContent = "0.6 kPa (Baja)";
+        angleElem.textContent = "82° (Inclinado)";
+        angleElem.style.color = "var(--accent-coral)";
+        statusElem.textContent = "POSTURA INADECUADA";
+        statusElem.style.color = "var(--accent-coral)";
+        fillElem.style.width = "40%";
+        fillElem.style.background = "var(--accent-coral)";
+      } else {
+        alignElem.textContent = "96%";
+        alignElem.style.color = "var(--accent-teal)";
+        pressElem.textContent = "3.2 kPa (Óptima)";
+        angleElem.textContent = "104° (Ergonómico)";
+        angleElem.style.color = "var(--accent-teal)";
+        statusElem.textContent = "SOPORTE ÓPTIMO";
+        statusElem.style.color = "var(--accent-teal)";
+        fillElem.style.width = "94%";
+        fillElem.style.background = "linear-gradient(90deg, #3b82f6, #00d2aa)";
+      }
+    }
+
+    function triggerBiofilicAlert() {
+      playNatureSound();
+      const toast = document.getElementById('bio-toast');
+      toast.classList.add('show');
+      setTimeout(() => {
+        toast.classList.remove('show');
+      }, 4000);
+    }
+
+    function toggleXRayView() {
+      isXRayActive = !isXRayActive;
+      const btn = document.getElementById('btn-xray');
+      if (isXRayActive) {
+        btn.classList.add('active');
+        backMeshObj.material.opacity = 0.25;
+        seatMeshObj.material.opacity = 0.45;
+        seatMeshObj.material.transparent = true;
+        sensorGridMesh.material.size = 0.03;
+      } else {
+        btn.classList.remove('active');
+        backMeshObj.material.opacity = 0.78;
+        seatMeshObj.material.opacity = 1.0;
+        seatMeshObj.material.transparent = false;
+        sensorGridMesh.material.size = 0.018;
+      }
+    }
+
+    // ==========================================
+    // COMPONENT SELECTION & CAMERA SYSTEM
+    // ==========================================
+    function selectComponent(key) {
+      selectedPartKey = key;
+      const data = componentData[key];
+      if (!data) return;
+
+      // Update Buttons UI
+      document.querySelectorAll('.comp-btn').forEach(btn => btn.classList.remove('active'));
+      const activeBtn = document.getElementById(`btn-comp-${key}`);
+      if (activeBtn) activeBtn.classList.add('active');
+
+      // Update Info Card
+      document.getElementById('card-title').textContent = data.title;
+      document.getElementById('card-desc').textContent = data.desc;
+      document.getElementById('card-tag').textContent = data.tag;
+
+      // Smooth Camera Transition to Target
+      new TWEEN.Tween(camera.position)
+        .to(data.camPos, 1000)
+        .easing(TWEEN.Easing.Cubic.Out)
+        .start();
+
+      new TWEEN.Tween(controls.target)
+        .to(data.camTarget, 1000)
+        .easing(TWEEN.Easing.Cubic.Out)
+        .start();
+
+      // Highlight Cushion / Sensor
+      if (key === 'lumbar') {
+        lumbarCushionMesh.material.emissiveIntensity = 0.8;
+        new TWEEN.Tween(lumbarCushionMesh.material)
+          .to({ emissiveIntensity: 0.35 }, 1200)
+          .start();
+      } else if (key === 'sensor') {
+        sensorLight.intensity = 4.0;
+        new TWEEN.Tween(sensorLight)
+          .to({ intensity: 1.8 }, 1200)
+          .start();
+      }
+    }
+
+    function setCameraView(type) {
+      document.querySelectorAll('.cam-btn').forEach(b => b.classList.remove('active'));
+      event?.target?.classList.add('active');
+
+      let targetPos = { x: -2.2, y: 1.8, z: 2.6 };
+      let lookTarget = { x: 0, y: 1.0, z: 0 };
+
+      if (type === 'lumbar') {
+        targetPos = componentData.lumbar.camPos;
+        lookTarget = componentData.lumbar.camTarget;
+      } else if (type === 'sensor') {
+        targetPos = componentData.sensor.camPos;
+        lookTarget = componentData.sensor.camTarget;
+      } else if (type === 'side') {
+        targetPos = { x: -2.8, y: 1.1, z: 0 };
+        lookTarget = { x: 0, y: 1.0, z: 0 };
+      } else if (type === 'top') {
+        targetPos = { x: 0.01, y: 3.4, z: 0.01 };
+        lookTarget = { x: 0, y: 0.7, z: 0 };
+      }
+
+      new TWEEN.Tween(camera.position).to(targetPos, 900).easing(TWEEN.Easing.Cubic.Out).start();
+      new TWEEN.Tween(controls.target).to(lookTarget, 900).easing(TWEEN.Easing.Cubic.Out).start();
+    }
+
+    function toggleAutoRotate() {
+      autoRotate = !autoRotate;
+      controls.autoRotate = autoRotate;
+      controls.autoRotateSpeed = 1.5;
+      const btn = document.getElementById('btn-rotate');
+      btn.style.color = autoRotate ? "var(--accent-teal)" : "var(--text-muted)";
+    }
+
+    // ==========================================
+    // 3D FLOATING PIN CALLOUTS POSITIONING
+    // ==========================================
+    const pins = [
+      { id: 'pin-lumbar', pos: new THREE.Vector3(0, 0.98, -0.06) },
+      { id: 'pin-sensor', pos: new THREE.Vector3(0, 0.82, -0.34) },
+      { id: 'pin-mesh', pos: new THREE.Vector3(0, 1.45, -0.16) }
+    ];
+
+    function setup3DPins() {
+      pins.forEach(pin => {
+        const el = document.getElementById(pin.id);
+        if (el) el.style.display = 'flex';
+      });
+    }
+
+    function updatePins() {
+      const widthHalf = window.innerWidth / 2;
+      const heightHalf = window.innerHeight / 2;
+
+      pins.forEach(pin => {
+        const el = document.getElementById(pin.id);
+        if (!el) return;
+
+        const tempV = pin.pos.clone();
+        tempV.project(camera);
+
+        // Check if behind camera
+        if (tempV.z > 1) {
+          el.style.opacity = '0';
+          el.style.pointerEvents = 'none';
+          return;
+        }
+
+        const x = (tempV.x * widthHalf) + widthHalf;
+        const y = -(tempV.y * heightHalf) + heightHalf;
+
+        el.style.left = `${x}px`;
+        el.style.top = `${y}px`;
+        el.style.opacity = '1';
+        el.style.pointerEvents = 'auto';
+      });
+    }
+
+    // ==========================================
+    // ANIMATION RENDER LOOP
+    // ==========================================
+    function animate(time) {
+      requestAnimationFrame(animate);
+      TWEEN.update();
+      controls.update();
+
+      // Subtle heartbeat pulse on the sensor LED
+      if (sensorLight) {
+        const t = (time || 0) * 0.003;
+        sensorLight.intensity = 1.6 + Math.sin(t) * 0.4;
+      }
+
+      updatePins();
+      renderer.render(scene, camera);
+    }
+
+    function onWindowResize() {
+      const container = document.getElementById('canvas-container');
+      const w = container.clientWidth;
+      const h = container.clientHeight;
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+      renderer.setSize(w, h);
+    }
+  </script>
+</body>
+</html>
